@@ -103,13 +103,39 @@
  async function showReading(index){
   if(!active)return;const test=active,current=++token,source=test.passages[index];if(!source)return;
   const base=test.passages[source.readingContext]||source;
-  const p={...base,images:[...base.images],imageCaptions:[...(base.imageCaptions||[])],bank:[],tables:[]};
-  source.images.forEach((src,i)=>{if(!p.images.includes(src)){p.images.push(src);p.imageCaptions.push(source.imageCaptions?.[i]||'');}});
-  const text=$('examPassage');text.replaceChildren(formatted('h3',p.title));p.paragraphs.forEach(value=>text.append(formatted('p',value)));
-  if(p.bank.length){const bank=make('p','Word bank: '+p.bank.map(o=>o.text).join(' · '));bank.className='explorer-word-bank';text.append(bank);}
-  else p.tables.forEach(rows=>table(text,rows));
-  p.images.forEach((src,i)=>{if(p.imageCaptions?.[i])text.append(make('h4',p.imageCaptions[i]));const img=make('img');img.src=src;img.alt='Figure supplied with this exercise';img.className='explorer-figure';text.append(img);});
+  const p={...base,images:[],imageCaptions:[],bank:[],tables:[]};
+  const figures=[];
+  for(const passage of new Set([base,source])){
+   passage.images.forEach((src,i)=>{
+    if(p.images.includes(src))return;
+    const caption=passage.imageCaptions?.[i]||'';
+    const ownIndex=passage.imageAfterParagraphs?.[i]??passage.paragraphs.length-1;
+    const matchingIndex=passage===base?ownIndex:base.paragraphs.indexOf(passage.paragraphs[ownIndex]);
+    const afterParagraph=ownIndex>=0&&matchingIndex<0?base.paragraphs.length-1:matchingIndex;
+    figures.push({src,caption,afterParagraph});
+    p.images.push(src);
+    p.imageCaptions.push(caption);
+   });
+  }
+  const text=$('examPassage');
+  text.replaceChildren(formatted('h3',p.title));
+  const paragraphs=p.paragraphs.map(value=>formatted('p',value));
+  text.append(...paragraphs);
   window.readingPassageTargets(text,test.questions.filter(q=>partFor(q.passage)===section));
+
+  const lastFigure=new Map();
+  for(const {src,caption,afterParagraph} of figures){
+   const figure=make('figure');
+   const img=make('img');
+   img.src=src;
+   img.alt=caption?'':'Illustration for '+source.title;
+   img.className='explorer-figure';
+   figure.append(img);
+   if(caption)figure.append(make('figcaption',caption));
+   const anchor=paragraphs[afterParagraph]||text.firstElementChild;
+   (lastFigure.get(anchor)||anchor).after(figure);
+   lastFigure.set(anchor,figure);
+  }
   const imageBox=$('examPassageImage');imageBox.replaceChildren();
   // SVG keeps the source's paragraph labels and figures crisp at any zoom level.
   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d'),parts=[];let y=48;

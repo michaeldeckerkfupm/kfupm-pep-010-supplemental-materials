@@ -43,10 +43,38 @@
    image.alt = diagram.alt || diagram.caption;
    figure.append(image);
   }
-  figure.append(el('figcaption', diagram.caption));
+  if (diagram.caption) figure.append(el('figcaption', diagram.caption));
   return figure;
  }
- function open(test,restart=false){window.explorerClose?.();clearInterval(tick);active=test;const previous=read(test);state=restart?fresh(test,previous?.firstScore??null):previous||fresh(test);lastFlag=-1;$('examSave').textContent='';$('practiceMenu').hidden=true;$('practiceVocabulary').hidden=true;$('practiceExam').hidden=false;$('examTitle').textContent=(test.passages?test.title:test.label)||'Reading '+(test.number??test.id);$('examWarning').textContent='';$('examPassage').replaceChildren();if(test.sourceLines){window.readingSourceText($('examPassage'),test.sourceLines);}else test.paragraphs.forEach((text,i)=>{const p=el('div',undefined,'exam-paragraph');p.append(el('span','Paragraph '+(i+1),'paragraph-number'));const parts=text.split('\n');if(parts.length>1){p.append(el('h3',parts.shift()));}p.append(el('p',parts.join(' ')));$('examPassage').append(p);});window.readingPassageTargets($('examPassage'),test.questions);$('examPassage').append(...(test.diagrams||[]).map(passageDiagram));$('examPassageImage').replaceChildren();(test.sourceImages||[]).forEach((src,i)=>{const image=el('img');image.src=src;image.alt='Original passage page '+(i+1)+' with printed line numbers';image.onerror=()=>{if(active===test){setPassageView('text');$('passageViewNote').textContent='The page image could not be loaded. Text view is available.';}};$('examPassageImage').append(image);});if(test.passages)window.explorerOpen(test,{state:()=>state,changed:()=>{save();render();},submitted,answer:(i,value)=>{if(!current(i))return;if(value===undefined)delete state.answers[i];else state.answers[i]=value;save();progress();},correct});passageView='image';if(!test.sourceImages?.length&&!test.passages)passageView='text';setPassageView(passageView,false);save();render();timer();tick=setInterval(timer,250);window.scrollTo(0,0);if(test.passages&&state.explorerPart==='vocabulary')requestAnimationFrame(()=>document.getElementById('explorerActivities')?.scrollIntoView({block:'start'}));$('examPassagePanel').scrollTop=0;}
+ function renderPassageText(test) {
+  const box = $('examPassage');
+  box.replaceChildren();
+  if (test.passages) return;
+
+  const anchors = test.sourceLines ? window.readingSourceText(box, test.sourceLines) : test.paragraphs.map((text, index) => {
+   const paragraph = el('div', undefined, 'exam-paragraph');
+   paragraph.append(el('span', 'Paragraph ' + (index + 1), 'paragraph-number'));
+   const parts = text.split('\n');
+   if (parts.length > 1) paragraph.append(el('h3', parts.shift()));
+   paragraph.append(el('p', parts.join(' ')));
+   box.append(paragraph);
+   return paragraph;
+  });
+
+  window.readingPassageTargets(box, test.questions);
+  const lastFigure = new Map();
+  for (const diagram of test.diagrams || []) {
+   const anchor = anchors[test.sourceLines ? diagram.afterLine : diagram.afterParagraph];
+   const figure = passageDiagram(diagram);
+   if (anchor) {
+    (lastFigure.get(anchor) || anchor).after(figure);
+    lastFigure.set(anchor, figure);
+   } else {
+    box.append(figure);
+   }
+  }
+ }
+ function open(test,restart=false){window.explorerClose?.();clearInterval(tick);active=test;const previous=read(test);state=restart?fresh(test,previous?.firstScore??null):previous||fresh(test);lastFlag=-1;$('examSave').textContent='';$('practiceMenu').hidden=true;$('practiceVocabulary').hidden=true;$('practiceExam').hidden=false;$('examTitle').textContent=(test.passages?test.title:test.label)||'Reading '+(test.number??test.id);$('examWarning').textContent='';renderPassageText(test);$('examPassageImage').replaceChildren();(test.sourceImages||[]).forEach((src,i)=>{const image=el('img');image.src=src;image.alt='Original passage page '+(i+1)+' with printed line numbers';image.onerror=()=>{if(active===test){setPassageView('text');$('passageViewNote').textContent='The page image could not be loaded. Text view is available.';}};$('examPassageImage').append(image);});if(test.passages)window.explorerOpen(test,{state:()=>state,changed:()=>{save();render();},submitted,answer:(i,value)=>{if(!current(i))return;if(value===undefined)delete state.answers[i];else state.answers[i]=value;save();progress();},correct});passageView='image';if(!test.sourceImages?.length&&!test.passages)passageView='text';setPassageView(passageView,false);save();render();timer();tick=setInterval(timer,250);window.scrollTo(0,0);if(test.passages&&state.explorerPart==='vocabulary')requestAnimationFrame(()=>document.getElementById('explorerActivities')?.scrollIntoView({block:'start'}));$('examPassagePanel').scrollTop=0;}
  function timer(){if(!state||state.submitted){if(state)$('examTimer').textContent='Submitted';clearInterval(tick);return;}const seconds=Math.max(0,Math.ceil((state.deadline-Date.now())/1000));$('examTimer').textContent=String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');$('examTimer').classList.toggle('urgent',seconds<=300);if(seconds<=300&&!$('examWarning').textContent)$('examWarning').textContent='Five minutes or less remaining. Check your unanswered and flagged questions.';if(!seconds)submit(true);}
  function setPassageView(view,redraw=true){passageView=view;$('examPassageImage').hidden=view!=='image';$('examPassage').hidden=view!=='text';$('passageImageButton').setAttribute('aria-pressed',String(view==='image'));$('passageTextButton').setAttribute('aria-pressed',String(view==='text'));$('passageImageButton').disabled=!active?.sourceImages?.length&&!active?.passages;$('passageViewNote').textContent='';try{localStorage.setItem('engl010-passage-view',view);}catch(_){}if(active?.passages&&state.explorerPart==='vocabulary'){$('examPassageImage').hidden=true;$('examPassage').hidden=true;}if(redraw&&active)render();}
  $('passageImageButton').onclick=()=>setPassageView('image');$('passageTextButton').onclick=()=>setPassageView('text');

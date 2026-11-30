@@ -72,6 +72,7 @@ window.readingPassageTargets = (box, questions) => {
 // Reflow printed lines into paragraphs; keep source line markers as inline anchors.
 window.readingSourceText = (box, lines) => {
   let paragraph = null, previous = '';
+  const anchors = [];
   const normalize = text => text.replace(/\s+/g,' ').trim();
   lines.forEach((line,index) => {
     const text = normalize(line.text);
@@ -83,7 +84,7 @@ window.readingSourceText = (box, lines) => {
       && next && /^[A-Z]/.test(normalize(next.text)));
     if (heading) {
       const h = document.createElement('h3'); h.textContent=text; box.append(h);
-      paragraph=null; previous=text; return;
+      anchors[index]=h; paragraph=null; previous=text; return;
     }
     const listItem = /^(?:\d+[).]|[•●▪])\s/.test(text);
     if (!paragraph || line.gap || listItem) {
@@ -99,5 +100,7 @@ window.readingSourceText = (box, lines) => {
     }
     const span=document.createElement('span'); span.className='source-text'; span.textContent=text;
     paragraph.append(span); previous=text;
+    anchors[index]=paragraph;
   });
+  return anchors;
 };

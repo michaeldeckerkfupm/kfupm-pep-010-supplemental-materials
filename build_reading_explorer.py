@@ -83,7 +83,7 @@ def parse(path,book):
     elif text.startswith('PTS:'):last_key=None
     continue
    if re.match(r'^(DIRECTIONS|INSTRUCTIONS):',text) or text.startswith('Match each claim with'):
-    section={'id':len(sections),'instructions':re.sub(r'^(DIRECTIONS|INSTRUCTIONS):','',text).strip(),'paragraphs':[],'images':[],'imageCaptions':[],'bank':[],'tables':[],'questions':[],'title':''};sections.append(section);question=None;continue
+    section={'id':len(sections),'instructions':re.sub(r'^(DIRECTIONS|INSTRUCTIONS):','',text).strip(),'paragraphs':[],'images':[],'imageCaptions':[],'imageAfterParagraphs':[],'bank':[],'tables':[],'questions':[],'title':''};sections.append(section);question=None;continue
    if section is None:continue
    if re.match(r'^Reading Explorer [23]:? Unit \d+ Lesson [AB]$',text):continue
    m=re.match(r'^(?:_{2,}\s*)?(\d+)\.\s*(.+)$',text)
@@ -100,10 +100,12 @@ def parse(path,book):
     else:section['paragraphs'].append(text)
    if question is None:
     extra=images(n,doc)
+    caption=section['paragraphs'][-1] if extra and section['paragraphs'] and re.match(r'^(?:Pie\s+)?(?:Chart|Figure|Diagram)\s*#?\s*\d+$',section['paragraphs'][-1],re.I) else ''
+    if caption:section['paragraphs'].pop()
     for image in extra:
-     caption=section['paragraphs'][-1] if section['paragraphs'] and re.match(r'^(?:Pie\s+)?(?:Chart|Figure|Diagram)\s*#?\s*\d+$',section['paragraphs'][-1],re.I) else ''
-     if caption:section['paragraphs'].pop()
-     section['images'].append(image);section['imageCaptions'].append(caption)
+     section['images'].append(image)
+     section['imageCaptions'].append(caption)
+     section['imageAfterParagraphs'].append(len(section['paragraphs'])-1)
   elif n.tag==W+'tbl':
    opts=choices(Table(n,doc))
    if section is None:continue

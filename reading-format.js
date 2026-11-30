@@ -78,9 +78,9 @@ window.readingSourceText = (box, lines) => {
     if (!text) { paragraph=null; previous=''; return; }
     const next = lines.slice(index+1).find(l => normalize(l.text));
     const boundary = !paragraph || line.gap || /[.!?][”"']?$/.test(previous);
-    const heading = boundary && text.length < 75 && text.split(' ').length <= 11
+    const heading = line.heading ?? (boundary && text.length < 75 && text.split(' ').length <= 11
       && !/[.!?;,][”"']?$/.test(text) && !/^[_\d•●▪]/.test(text)
-      && next && /^[A-Z]/.test(normalize(next.text));
+      && next && /^[A-Z]/.test(normalize(next.text)));
     if (heading) {
       const h = document.createElement('h3'); h.textContent=text; box.append(h);
       paragraph=null; previous=text; return;

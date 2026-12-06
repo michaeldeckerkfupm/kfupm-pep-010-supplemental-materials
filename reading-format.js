@@ -82,8 +82,20 @@ window.readingSourceText = (box, lines) => {
     const heading = line.heading ?? (boundary && text.length < 75 && text.split(' ').length <= 11
       && !/[.!?;,][”"']?$/.test(text) && !/^[_\d•●▪]/.test(text)
       && next && /^[A-Z]/.test(normalize(next.text)));
+    const appendLineNumber = parent => {
+      if (!line.number) return;
+      const marker = document.createElement('sup');
+      marker.className = 'source-line-number';
+      marker.textContent = String(line.number);
+      marker.title = 'Original passage line ' + line.number;
+      marker.setAttribute('aria-label', 'Original line ' + line.number);
+      parent.append(marker, document.createTextNode(' '));
+    };
     if (heading) {
-      const h = document.createElement('h3'); h.textContent=text; box.append(h);
+      const h = document.createElement('h3');
+      appendLineNumber(h);
+      h.append(document.createTextNode(text));
+      box.append(h);
       anchors[index]=h; paragraph=null; previous=text; return;
     }
     const listItem = /^(?:\d+[).]|[•●▪])\s/.test(text);
@@ -93,11 +105,7 @@ window.readingSourceText = (box, lines) => {
       box.append(paragraph);
     }
     if (paragraph.childNodes.length) paragraph.append(document.createTextNode(/[-‐‑]$/.test(previous)?'':' '));
-    if (line.number) {
-      const marker=document.createElement('sup'); marker.className='source-line-number';
-      marker.textContent=String(line.number); marker.title='Original passage line '+line.number;
-      marker.setAttribute('aria-label','Original line '+line.number); paragraph.append(marker,document.createTextNode(' '));
-    }
+    appendLineNumber(paragraph);
     const span=document.createElement('span'); span.className='source-text'; span.textContent=text;
     paragraph.append(span); previous=text;
     anchors[index]=paragraph;

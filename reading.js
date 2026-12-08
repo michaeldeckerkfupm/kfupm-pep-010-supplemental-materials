@@ -17,27 +17,19 @@
     el.type = 'button'; el.onclick = fn;
     return el;
   }
-  function shuffle(n) {
-    const a = Array.from({length:n}, (_, i) => i);
-    for (let i = n - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [a[i], a[j]] = [a[j], a[i]];
-    }
-    return a;
-  }
-  function newRound(ids, p) {
-    return {ids, answers:{}, submitted:false, order:p.questions.map(q => shuffle(q.options.length))};
+  function newRound(ids) {
+    return {ids, answers:{}, submitted:false};
   }
   function load(p) {
     try {
       const saved = JSON.parse(localStorage.getItem(NS + p.id + (p.revision ? ':r' + p.revision : '')));
-      if (saved?.version === 1 && saved.first?.order?.length === p.questions.length &&
+      if (saved?.version === 1 && saved.first &&
           [saved.first, saved.retry].filter(Boolean).every(r => Array.isArray(r.ids) &&
-            r.ids.every(i => p.questions[i]) && r.answers && r.order.every((a, i) =>
-              a.length === p.questions[i].options.length && new Set(a).size === a.length &&
-              a.every(v => Number.isInteger(v) && v >= 0 && v < a.length)))) return saved;
+            r.ids.every(i => p.questions[i]) && r.answers &&
+            Object.entries(r.answers).every(([i, answer]) =>
+              Number.isInteger(answer) && answer >= 0 && answer < p.questions[i]?.options.length))) return saved;
     } catch (_) { /* Start fresh if stored progress is unreadable. */ }
-    return {version:1, flags:{}, mastered:{}, first:newRound(p.questions.map((_, i) => i), p)};
+    return {version:1, flags:{}, mastered:{}, first:newRound(p.questions.map((_, i) => i))};
   }
   function save() {
     try { localStorage.setItem(NS + activity.id + (activity.revision ? ':r' + activity.revision : ''), JSON.stringify(state)); }
@@ -244,18 +236,18 @@
       toolbar.append(node('strong','Question ' + (i+1)),flag);
       const h = window.readingQuestionText(node('h3'),q.stem); h.id = 'reading-stem-' + i;
       const choices = node('div'); choices.setAttribute('role','group'); choices.setAttribute('aria-labelledby',h.id);
-      r.order[i].forEach((oi,pos) => {
+      q.options.forEach((option,oi) => {
         const b = button('',() => {
           if (r.submitted) return;
           r.answers[i] = oi; save();
           [...choices.children].forEach((el,j) => {
-            const selected = r.order[i][j] === oi;
+            const selected = j === oi;
             el.className = 'choice' + (selected ? ' selected' : '');
             el.setAttribute('aria-pressed',String(selected));
           }); stats();
         },'choice');
         b.setAttribute('aria-pressed',String(r.answers[i] === oi));
-        b.append(node('span',String.fromCharCode(65+pos),'letter'),node('span',q.options[oi]));
+        b.append(node('span',String.fromCharCode(65+oi),'letter'),node('span',option));
         if (r.answers[i] === oi) b.classList.add('selected');
         if (r.submitted) {
           b.disabled = true;
@@ -268,7 +260,7 @@
       if (r.submitted) {
         const feedback = node('div',undefined,'feedback');
         feedback.append(node('strong',r.answers[i] === undefined ? 'Unanswered. ' : r.answers[i] === q.key ? 'Correct. ' : 'Incorrect. '),
-          node('p','Correct answer: ' + String.fromCharCode(65+r.order[i].indexOf(q.key)) + '. ' + q.options[q.key]),node('p',q.explanation));
+          node('p','Correct answer: ' + String.fromCharCode(65+q.key) + '. ' + q.options[q.key]),node('p',q.explanation));
         card.append(feedback);
       }
       box.append(card);
@@ -277,7 +269,7 @@
     if (r.submitted) {
       const missed = state.first.ids.filter(i => state.first.answers[i] !== activity.questions[i].key && !state.mastered[i]);
       if (missed.length) tools.append(button('Retry missed questions (' + missed.length + ')',() => {
-        state.retry = newRound(missed,activity); mode = 'retry'; save(); render(); $('readingQuestionPanel').scrollIntoView({block:'start'});
+        state.retry = newRound(missed); mode = 'retry'; save(); render(); $('readingQuestionPanel').scrollIntoView({block:'start'});
       },'primary'));
       if (mode === 'retry') tools.append(button('View first attempt',() => { mode = 'first'; render(); }));
       const next = skill.practices.find(p => p.number === activity.number+1);
@@ -301,7 +293,7 @@
   $('readingRestart').onclick = () => {
     if (!confirm('Clear answers and flags for this practice and start again?')) return;
     try { localStorage.removeItem(NS + activity.id); } catch (_) {}
-    state = {version:1,flags:{},mastered:{},first:newRound(activity.questions.map((_,i) => i),activity)};
+    state = {version:1,flags:{},mastered:{},first:newRound(activity.questions.map((_,i) => i))};
     mode = 'first'; save(); render();
   };
   document.addEventListener('click',event => {

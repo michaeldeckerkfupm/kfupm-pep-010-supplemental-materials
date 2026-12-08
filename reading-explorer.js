@@ -17,6 +17,25 @@
  window.explorerVisible=i=>!active||(partFor(active.questions[i].passage)===section&&(section!=='vocabulary'||active.questions[i].passage===activity));
  window.explorerSectionKey=i=>{const part=partFor(active.questions[i].passage);return part==='vocabulary'?'vocabulary:'+active.questions[i].passage:'part:'+part;};
  window.explorerSectionTitle=()=>section==='vocabulary'?'Vocabulary · Activity '+(active.passages.filter((p,i)=>partFor(i)==='vocabulary').findIndex(p=>p===active.passages[activity])+1):'Part '+section;
+ // Source tables can run across columns. Sort their printed labels without changing answer indices.
+ const inLabelOrder=options=>options.every(o=>o.label)
+  ? [...options].sort((a,b)=>a.label.localeCompare(b.label))
+  : options;
+ const wordLabel=word=>word.label?word.label+'. '+word.text:word.text;
+ window.explorerChoices=q=>{
+  const bank=active.passages[q.passage].bank;
+  const bankLabels=new Map(bank.map(word=>[word.text,word.label]));
+  const usesBank=q.options.length===bank.length&&q.options.every(option=>bankLabels.has(option.text));
+  const options=q.options.map((option,index)=>({
+   ...option,index,label:usesBank?bankLabels.get(option.text):option.label
+  }));
+  const ordered=inLabelOrder(options);
+  const pair=q.options.map(o=>o.text).join('/');
+  const binaryLabels={'True/False':'TF','Fact/Speculation':'FS','Yes/No':'YN'}[pair];
+  return ordered.map(option=>({
+   ...option,label:option.label??binaryLabels?.[option.index]??String.fromCharCode(65+option.index)
+  }));
+ };
  const bankQuestion=q=>q.type==='choice'&&(active.passages[q.passage].part==='vocabulary'||/\bbox\b/i.test(active.passages[q.passage].instructions))&&active.passages[q.passage].bank.length>=2&&q.options.length===active.passages[q.passage].bank.length&&q.options.every(o=>active.passages[q.passage].bank.some(word=>word.text===o.text));
  window.explorerOpen=(test,callbacks)=>{
   active=test;hooks=callbacks;parts=[...new Set(test.passages.map((p,i)=>p.part??i+1))].sort((a,b)=>a==='vocabulary'?1:b==='vocabulary'?-1:a-b);
@@ -51,7 +70,7 @@
    b.replaceChildren(make('strong',part==='vocabulary'?'Vocabulary':'Part '+part),make('small',(qs.every(hooks.submitted)?'Submitted · ':'')+n+' / '+qs.length+' answered'));b.setAttribute('aria-pressed',String(part===section));});
   const buttons=document.querySelectorAll('.explorer-pager button');buttons[0].disabled=parts.indexOf(section)===0;buttons[1].disabled=parts.indexOf(section)===parts.length-1;
   document.querySelectorAll('#explorerActivities button[data-activity]').forEach(b=>{const index=Number(b.dataset.activity),qs=active.questions.map((q,i)=>q.passage===index?i:-1).filter(i=>i>=0);b.textContent='Activity '+(Number(b.dataset.position)+1)+' · '+(qs.every(hooks.submitted)?'Submitted · ':'')+qs.filter(i=>state.answers[i]!==undefined).length+'/'+qs.length;b.setAttribute('aria-pressed',String(index===activity));});
-  document.querySelectorAll('.explorer-bank button').forEach(b=>{const used=active.questions.some((q,i)=>q.passage===Number(b.dataset.section)&&q.options[state.answers[i]]?.text===b.textContent);b.classList.toggle('word-used',used);b.setAttribute('aria-pressed',String(selectedWord?.section===Number(b.dataset.section)&&selectedWord?.text===b.textContent));});
+  document.querySelectorAll('.explorer-bank button').forEach(b=>{const used=active.questions.some((q,i)=>q.passage===Number(b.dataset.section)&&q.options[state.answers[i]]?.text===b.dataset.word);b.classList.toggle('word-used',used);b.setAttribute('aria-pressed',String(selectedWord?.section===Number(b.dataset.section)&&selectedWord?.text===b.dataset.word));});
  };
  function activityNav(indices){
   const nav=make('nav');nav.id='explorerActivities';nav.className='explorer-activities';nav.setAttribute('aria-label','Vocabulary activities');
@@ -61,7 +80,7 @@
  function wordBank(index){
   const bank=make('div');bank.className='explorer-bank';bank.id='explorerWordBanks';bank.setAttribute('aria-label','Word bank for this activity');
   const locked=hooks.submitted(active.questions.findIndex(q=>q.passage===index));
-  active.passages[index].bank.forEach(word=>{const b=make('button',word.text);b.type='button';b.draggable=!locked;b.disabled=locked;b.dataset.section=index;b.onclick=()=>{selectedWord={section:index,text:word.text};window.explorerRefresh();$('explorerAnnouncement').textContent=word.text+' selected. Select its blank.';};b.ondragstart=e=>{e.dataTransfer.setData('text/plain',JSON.stringify({test:active.id,section:index,text:word.text}));e.dataTransfer.effectAllowed='copy';};bank.append(b);});bankObserver?.disconnect();bankObserver=new ResizeObserver(()=>$('practiceExam').style.setProperty('--explorer-bank-height',bank.getBoundingClientRect().height+'px'));bankObserver.observe(bank);return bank;
+  inLabelOrder(active.passages[index].bank).forEach(word=>{const b=make('button',wordLabel(word));b.dataset.word=word.text;b.type='button';b.draggable=!locked;b.disabled=locked;b.dataset.section=index;b.onclick=()=>{selectedWord={section:index,text:word.text};window.explorerRefresh();$('explorerAnnouncement').textContent=word.text+' selected. Select its blank.';};b.ondragstart=e=>{e.dataTransfer.setData('text/plain',JSON.stringify({test:active.id,section:index,text:word.text}));e.dataTransfer.effectAllowed='copy';};bank.append(b);});bankObserver?.disconnect();bankObserver=new ResizeObserver(()=>$('practiceExam').style.setProperty('--explorer-bank-height',bank.getBoundingClientRect().height+'px'));bankObserver.observe(bank);return bank;
  }
  window.explorerActivityHeader=(q,i)=>{
   const first=active.questions.findIndex(item=>item.passage===q.passage);if(i!==first)return;
@@ -85,7 +104,11 @@
   const p=active.passages[q.passage];if(!bankQuestion(q))return false;underlineBoxTargets(legend,q);
   const state=hooks.state(),button=make('button'),picker=make('select'),clear=make('button','Clear');let value=state.answers[i];
   button.type='button';button.className='explorer-blank';button.setAttribute('aria-label','Blank for question '+(i+1));button.disabled=hooks.submitted(i);
-  const placeholder=make('option','Choose a word');placeholder.value='';picker.append(placeholder);q.options.forEach((o,oi)=>{const option=make('option',o.text);option.value=oi;picker.append(option);});picker.setAttribute('aria-label','Choose a word for question '+(i+1));picker.disabled=hooks.submitted(i);picker.value=value===undefined?'':String(value);
+  const placeholder=make('option','Choose a word');placeholder.value='';picker.append(placeholder);inLabelOrder(p.bank).forEach(word=>{
+   const option=make('option',wordLabel(word));
+   option.value=q.options.findIndex(o=>o.text===word.text);
+   picker.append(option);
+  });picker.setAttribute('aria-label','Choose a word for question '+(i+1));picker.disabled=hooks.submitted(i);picker.value=value===undefined?'':String(value);
   clear.type='button';clear.disabled=hooks.submitted(i);clear.setAttribute('aria-label','Clear answer to question '+(i+1));
   function update(word){const oi=q.options.findIndex(o=>o.text===word);if(oi<0)return;hooks.answer(i,oi);value=hooks.state().answers[i];sync();}
   function sync(){button.textContent=q.options[value]?.text||'Select or drop a word';picker.value=value===undefined?'':String(value);clear.hidden=value===undefined;}

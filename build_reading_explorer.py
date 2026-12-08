@@ -133,7 +133,13 @@ def parse(path,book):
    else:
     q['type']='text' if key else 'reflection';q['answer']=key;q['options']=[]
    q['acceptedAnswers']=alternatives.get(q['number'],[key]);q['sourceKey']=key;q['context']=section['instructions'];q['passage']=section['id']
-   q['options']=[{'text':o['text']} for o in q['options']]
+   # Retain nonsequential printed labels for standalone choices. Word banks
+   # already carry their own labels, and the stored answer index stays stable.
+   opts=q['options']
+   labels=[o.get('label') for o in opts]
+   alphabetical=[chr(65+i) for i in range(len(opts))]
+   keep_labels=opts!=section['bank'] and set(labels)==set(alphabetical) and labels!=alphabetical
+   q['options']=[o if keep_labels else {'text':o['text']} for o in opts]
    q.pop('section',None)
   section['title']=section['title'] or ('Vocabulary' if 'word' in section['instructions'].lower() or 'vocabulary' in section['instructions'].lower() else 'Practice')
  unit=path.stem.replace('unit-','').upper()

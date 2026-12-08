@@ -19,7 +19,7 @@ const setSection=(test,key)=>{const i=test.questions.findIndex((q,i)=>sectionKey
 const sectionKey=(t,i)=>{const q=t.questions[i],p=t.passages[q.passage].part;return p==='vocabulary'?'vocabulary:'+q.passage:'part:'+p;};
 let units=0,sections=0;
 for(const book of [2,3])for(const raw of JSON.parse(fs.readFileSync('explorer-data/book'+book+'.json'))){
- const test={...raw,id:'reading-explorer-'+book+'-'+raw.id};const s=api.fresh(test);s.flags[0]=true;const originalOrder=JSON.stringify(s.order),deadline=s.deadline;
+ const test={...raw,id:'reading-explorer-'+book+'-'+raw.id};const s=api.fresh();s.flags[0]=true;const deadline=s.deadline;
  api.setup(test,s);const keys=[...new Set(test.questions.map((_,i)=>sectionKey(test,i)))];
  for(const key of keys){
   setSection(test,key);const indices=test.questions.map((_,i)=>i).filter(i=>sectionKey(test,i)===key);
@@ -29,7 +29,7 @@ for(const book of [2,3])for(const raw of JSON.parse(fs.readFileSync('explorer-da
   const before=JSON.stringify(s.answers);api.submit();assert.equal(JSON.stringify(s.answers),before);
   for(const i of indices){assert(api.submitted(i));assert(!api.current(i));}
   for(let i=0;i<test.questions.length;i++)if(!s.explorerSections[sectionKey(test,i)])assert(api.current(i),'Unsubmitted sections must remain editable');
-  assert.equal(s.deadline,deadline);assert.equal(JSON.stringify(s.order),originalOrder);assert(s.flags[0]);
+  assert.equal(s.deadline,deadline);assert(s.flags[0]);
   const resumed=api.read(test);assert.deepEqual(JSON.parse(JSON.stringify(resumed)),JSON.parse(JSON.stringify(s)));api.setup(test,resumed);
   sections++;
   // Continue with the reloaded state, as a real return visit would.
@@ -39,10 +39,13 @@ for(const book of [2,3])for(const raw of JSON.parse(fs.readFileSync('explorer-da
  // Old, fully submitted attempts remain locked with their historical scores intact.
  delete s.explorerSections;s.score=17;s.firstScore=16;api.setup(test,s);assert(api.submitted(0));api.submit();assert.equal(s.score,17);assert.equal(s.firstScore,16);
  // Timer expiry after a partial submission must finalize every remaining section.
- const timed=api.fresh(test);api.setup(test,timed);setSection(test,keys[0]);api.submit();assert(!timed.submitted);timed.deadline=Date.now()-1;api.submit();assert(timed.submitted&&timed.expired);assert.equal(timed.score,0);
+ const timed=api.fresh();api.setup(test,timed);setSection(test,keys[0]);api.submit();assert(!timed.submitted);timed.deadline=Date.now()-1;api.submit();assert(timed.submitted&&timed.expired);assert.equal(timed.score,0);
  units++;
 }
 // Ordinary reading tests keep whole-test submission behavior.
 const normal={id:'ordinary',questions:[{type:'choice',options:[{text:'a'},{text:'b'}],key:0}]};
-const normalState=api.fresh(normal);normalState.answers[0]=0;api.setup(normal,normalState);api.submit();assert(normalState.submitted);assert.equal(normalState.score,1);
+const normalState=api.fresh();normalState.answers[0]=0;normalState.order=[[1,0]];
+storage.set('engl010-reading-five-student-v1:ordinary',JSON.stringify(normalState));
+const restoredNormal=api.read(normal);assert.equal(restoredNormal.answers[0],0);
+api.setup(normal,restoredNormal);api.submit();assert(restoredNormal.submitted);assert.equal(restoredNormal.score,1);
 console.log(`Passed ${units} units, ${sections} independent sections: scoped confirmation, grading, lock isolation, saved state, legacy attempts, expiry, and ordinary reading submission.`);
